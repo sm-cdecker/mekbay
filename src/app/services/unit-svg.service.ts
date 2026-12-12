@@ -345,7 +345,7 @@ export class UnitSvgService {
         const bvElement = svg.querySelector('#bv');
         if (bvElement) {
             const bv = this.unit.getBv();
-            // Here is ok to use .bv, we want custom ammo to show up in the variation too 
+            // Here is ok to use .bv, we want custom ammo to show up in the variation too
             const originalBv = this.unit.getUnit().bv || 0;
             if (bv !== originalBv) {
                 bvElement.textContent = `${bv} (${originalBv})`;
@@ -955,6 +955,22 @@ export class UnitSvgService {
         pip.classList.toggle('pending', shouldPending);
     }
 
+    protected updateLocationLabel(loc: Element, hits: number, total: number, pending: number) {
+
+        if (hits > 0) {
+            loc.textContent = `( ${hits} / ${total} )`;
+        } else {
+            loc.textContent = `( ${total} )`;
+        }
+        loc.classList.remove("damaged", "pendingRemoval");
+        if (pending > 0) {
+            loc.classList.add("damaged");
+        }
+        if (pending < 0) {
+            loc.classList.add("pendingRemoval");
+        }
+    }
+
     protected updateArmorDisplay(initial: boolean = false) {
         const svg = this.unit.svg();
         if (!svg) return;
@@ -997,21 +1013,31 @@ export class UnitSvgService {
 
         this.unit.locations?.armor.forEach(entry => {
             let el: Element | null = null;
+            let labelEl: Element | null;
             if (entry.rear) {
                 el = svg.querySelector(`.unitLocation.armor[rear="1"][loc="${entry.loc}"]`);
+                labelEl = svg.querySelector(`#textArmor_${entry.loc}R`);
             } else {
                 el = svg.querySelector(`.unitLocation.armor:not([rear])[loc="${entry.loc}"]`);
+                labelEl = svg.querySelector(`#textArmor_${entry.loc}`);
             }
             if (!el) return;
-            if (this.unit.getArmorHits(entry.loc, entry.rear) >= this.unit.getArmorPoints(entry.loc, entry.rear)) {
+            let armorHits = this.unit.getArmorHits(entry.loc, entry.rear);
+            let armorPoints = this.unit.getArmorPoints(entry.loc, entry.rear)
+            if (armorHits >= armorPoints) {
                 el.classList.add('damaged');
             } else {
                 el.classList.remove('damaged');
             }
+            // Updating the armor `( 0 )` indicator above the pips
+            if (!labelEl) return;
+            const pendingArmorHits = this.unit.getCommittedArmorHits(entry.loc, entry.rear);
+            this.updateLocationLabel(labelEl, armorHits, armorPoints, armorHits - pendingArmorHits);
         });
 
         this.unit.locations?.internal.forEach(entry => {
             const el = svg.querySelector(`.unitLocation.structure[loc="${entry.loc}"]`);
+            const structureEl = svg.querySelector(`#textIS_${entry.loc}`);
             if (!el) return;
             const armorEls = svg.querySelectorAll(`.unitLocation.armor[loc="${entry.loc}"]`);
             const flooded = this.unit.getLocationCondition(entry.loc, 'flooded');
@@ -1043,6 +1069,14 @@ export class UnitSvgService {
                 el.classList.remove('damaged');
                 // Not needed to remove from armor, as it's handled before during the armor loop
             }
+            // Updating the armor `( 0 )` indicator above the pips
+            if (!structureEl) return;
+            const pendingStructureHits = this.unit.getInternalHits(entry.loc);
+            const structurePoints = this.unit.getInternalPoints(entry.loc);
+
+            const committedHits = this.unit.getCommittedInternalHits(entry.loc);
+            console.log(`${entry.loc}: pendingStructureHits: ${pendingStructureHits}, committed: ${committedHits}, structurePoints: ${structurePoints}, upOrDown: ${committedHits - pendingStructureHits}`)
+            this.updateLocationLabel(structureEl, pendingStructureHits, structurePoints, pendingStructureHits - committedHits);
         });
     }
 
